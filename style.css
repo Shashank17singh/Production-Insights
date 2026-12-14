@@ -72,3 +72,10 @@ td.empty { text-align: center; color: var(--muted); }
   .entry form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel, .metrics > div { padding: 13px; }
 }
+
+.quality-summary { color: var(--muted); max-width: 68ch; margin-block: 10px 20px; }
+.sample-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 16px; }
+.comparison { display: flex; flex-wrap: wrap; gap: 20px; margin-block: 12px 6px; }
+.comparison dt { color: var(--muted); font-size: .85rem; }
+.comparison dd { margin: 0; font-size: 1.15rem; font-weight: 700; }
+details summary { cursor: pointer; font-weight: 650; }

@@ -3,6 +3,7 @@
 import argparse
 import csv
 import io
+import json
 import os
 import sqlite3
 from contextlib import closing
@@ -12,6 +13,8 @@ from pathlib import Path
 from string import Template
 from urllib.parse import parse_qs, urlencode
 from wsgiref.simple_server import make_server
+
+from quality import render_quality
 
 ROOT = Path(__file__).resolve().parent
 SHIFTS = ("Day", "Night")
@@ -130,7 +133,7 @@ def render_page(rows, dataset, week, today, demo_week, template, fields, notice,
         live_url=escape(week_url("live", monday(today)), quote=True),
         demo_current='aria-current="page"' if demo else '',
         live_current='' if demo else 'aria-current="page"',
-        description="Sample plywood plant data" if demo else "Your locally stored production records",
+        description="Sample manufacturing data" if demo else "Your locally stored production records",
         dataset=dataset,
         week=week.isoformat(),
         week_end=days[-1].isoformat(),
@@ -164,6 +167,8 @@ def make_app(database, *, public_demo=False):
     demo_week = initialize(database, date.today())
     template = Template((ROOT / "dashboard.html").read_text(encoding="utf-8"))
     stylesheet = (ROOT / "style.css").read_bytes()
+    quality_template = Template((ROOT / "quality.html").read_text(encoding="utf-8"))
+    quality_artifact = json.loads((ROOT / "quality_model.json").read_text(encoding="utf-8"))
 
     def app(environ, start_response):
         today = date.today()
@@ -198,6 +203,11 @@ def make_app(database, *, public_demo=False):
             else:
                 start_response("303 See Other", [("Location", week_url("live", monday(day), saved=1))])
                 return [b""]
+        elif method == "GET" and path == "/quality":
+            sample = query.get("sample", ["0"])[0]
+            html = render_quality(quality_template, quality_artifact, sample)
+            start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+            return [html.encode("utf-8")]
         elif method == "GET" and path == "/style.css":
             start_response("200 OK", [("Content-Type", "text/css; charset=utf-8")])
             return [stylesheet]

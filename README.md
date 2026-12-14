@@ -29,3 +29,18 @@ Sample data and your own records have separate views and exports. The missing-en
 ## Host a public demo
 
 Use Python 3.10 or newer and run `python app.py --public-demo`. This mode uses the host's `PORT`, listens on all interfaces, and serves fictional sample reports and their CSV exports. Use local mode to enter and keep your own shift data.
+
+## Quality model
+
+Open **Quality model** to classify example steel faults using a trained decision tree. The classifier's input is a set of inspection measurements, which is separate from the shift log. The dataset contains examples of existing defects and cannot support a defect-free versus defective prediction.
+
+Training used the [Faulty Steel Plates CSV on Kaggle](https://www.kaggle.com/datasets/uciml/faulty-steel-plates), originally published by M. Buscema, S. Terzi, and W. H. Tastle as [Steel Plates Faults](https://doi.org/10.24432/C5J88N) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The JSON includes the fitted tree, training provenance, and seven inspection samples from the held-out set.
+
+A stratified 80/20 split held out 389 of 1,941 records. Five-fold cross-validation on the training set selected the tree size using macro F1. Held-out accuracy was **74.0%** and macro F1 was **0.721**. The most-frequent-class baseline scored **34.7% accuracy** and **0.074 macro F1**.
+
+To reproduce the training, download the Kaggle CSV, install the training packages, and rerun the training script.
+
+    python -m pip install -r requirements-training.txt
+    python train_quality_model.py path/to/faults.csv
+
+The dashboard loads the fitted tree from JSON and needs only the Python standard library.

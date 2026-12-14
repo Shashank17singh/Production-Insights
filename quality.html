@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Steel Defect Classifier · Production Reporting</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="shell masthead">
+      <a class="brand" href="/">Production Reporting</a>
+      <nav aria-label="Dashboard">
+        <a href="/">Weekly production</a>
+        <a href="/quality" aria-current="page">Quality model</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div><p class="eyebrow">Manufacturing quality inspection</p><h1>Steel defect classifier</h1></div>
+    </div>
+    <p class="quality-summary">A decision tree reads 27 inspection measurements from an existing surface fault and classifies it into one of seven types.</p>
+    <dl class="metrics" aria-label="Held-out evaluation">
+      <div><dt>Accuracy</dt><dd>$accuracy</dd><small>Held-out test set</small></div>
+      <div><dt>Macro F1</dt><dd>$macro_f1</dd><small>Equal weight per fault type</small></div>
+      <div><dt>Baseline accuracy</dt><dd>$baseline</dd><small>Predicts the most common class</small></div>
+      <div><dt>Test records</dt><dd>$test_count</dd><small>Excluded from training</small></div>
+    </dl>
+    <div class="insights">
+      <section class="panel">
+        <h2>Run a sample inspection</h2>
+        <p class="muted">Choose a held-out record to compare the prediction with its dataset label.</p>
+        <form class="sample-form" action="/quality" method="get">
+          <label for="sample">Test record</label>
+          <select id="sample" name="sample">$options</select>
+          <button class="button" type="submit">Classify</button>
+        </form>
+        <dl class="comparison">
+          <div><dt>Predicted</dt><dd>$predicted</dd></div>
+          <div><dt>Dataset label</dt><dd>$actual</dd></div>
+        </dl>
+        <p class="muted">$comparison</p>
+      </section>
+      <section class="panel">
+        <h2>Training data</h2>
+        <p class="quality-summary">Buscema, Terzi, and Tastle’s Steel Plates Faults dataset via Kaggle. It contains recorded faults, so the classifier identifies fault types only.</p>
+        <a href="https://www.kaggle.com/datasets/uciml/faulty-steel-plates">Kaggle dataset</a>
+      </section>
+    </div>
+    <details class="panel records">
+      <summary>Inspection measurements</summary>
+      <div class="table-wrap">
+        <table><thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead><tbody>$features</tbody></table>
+      </div>
+    </details>
+  </main>
+</body>
+</html>
