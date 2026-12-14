@@ -1,4 +1,4 @@
-# Production Data and Reporting Dashboard
+# Manufacturing Operations Dashboard
 
 A Python and SQLite app for weekly manufacturing reports, shift corrections, and inspection model demos.
 
