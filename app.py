@@ -1,4 +1,4 @@
-"""Manufacturing Operations Dashboard. Run with Python 3.10+."""
+"""Production Insights. Run with Python 3.10+."""
 
 import argparse
 import base64
@@ -188,7 +188,7 @@ def make_app(database, *, public_demo=False, operator=None, password=None, origi
             return response("404 Not Found", "The public dashboard serves sample data only.")
         if private and credentials and not authenticated(environ, credentials):
             return response("401 Unauthorized", "Operator sign-in required.", headers=[
-                ("WWW-Authenticate", 'Basic realm="Manufacturing Operations Dashboard", charset="UTF-8"'),
+                ("WWW-Authenticate", 'Basic realm="Production Insights", charset="UTF-8"'),
             ])
         if private and method == "POST":
             expected_origin = origin or f"http://{environ.get('HTTP_HOST', '')}"

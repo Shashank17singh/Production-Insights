@@ -1,4 +1,4 @@
-# Manufacturing Operations Dashboard
+# Production Insights
 
 A Python and SQLite app for weekly manufacturing reports, shift corrections, and inspection model demos.
 
