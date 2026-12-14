@@ -1,8 +1,21 @@
 # Production Insights
 
-A Python and SQLite app for weekly manufacturing reports, shift corrections, and inspection model demos.
+An industrial analytics dashboard with measured steel plant energy data, a time-series forecast backtest, quality models, and protected shift reporting.
 
 [Open the public demo](https://production-reporting-dashboard.onrender.com/)
+
+## Historical plant analytics
+
+The default view profiles **35,040 real, 15-minute electricity readings** from DAEWOO Steel Co. in Gwangyang, South Korea. Filter the year by date or load category to review energy use, peak demand, and the load mix. Export every matching reading, including the stored backtest prediction when available.
+
+The [Kaggle dataset](https://www.kaggle.com/datasets/joebeachcapital/steel-industry-energy-consumption) republishes [Steel Industry Energy Consumption](https://doi.org/10.24432/C52G8C) by Sathishkumar V. E., Changsun Shin, and Yongyun Cho under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bundled derivative retains timestamps, measured consumption, and load category, with backtest predictions added. Closing-midnight timestamps are normalized to interval starts in plant-local time. The source file hash and run metadata are recorded in `data/energy_metadata.json`.
+
+The histogram gradient boosting model forecasts the next 15-minute interval from calendar and lagged consumption features. It was fitted on January–October 2018 and evaluated on **5,856 later readings** from November–December. Held-out MAE was **4.08 kWh**, versus **5.16 kWh** for predicting the previous reading. RMSE was **8.38 kWh**. Backtest predictions at each time use only readings available before that interval. The site displays a historical evaluation.
+
+To rebuild the data artifact after downloading `Steel_industry_data.csv` from Kaggle:
+
+    python -m pip install -r requirements-training.txt
+    python prepare_energy.py path/to/Steel_industry_data.csv
 
 ## Reporting and operations
 
@@ -15,7 +28,7 @@ Run on your computer with Python 3.10 or later:
 
     python app.py
 
-Open http://127.0.0.1:8000, then choose **My records**. In local mode the app listens only on loopback and stores records in `production.sqlite3`. Press Ctrl+C to stop it.
+Open http://127.0.0.1:8000, choose **Shift reports**, then **My records**. In local mode the app listens only on loopback and stores records in `production.sqlite3`. Press Ctrl+C to stop it.
 
 ## Kaggle models
 
@@ -50,7 +63,7 @@ Provide these environment variables through your deployment secret store or an u
 
     docker compose up --build -d
 
-The proxy should forward the request to the loopback port and preserve the original `Origin` header. Use `/healthz` for readiness checks and collect the container logs. Restrict access to the private dashboard using your organization's proxy policy. The free hosted demo serves sample reports and stateless predictions; deploy the private configuration to store operational records.
+The proxy should forward the request to the loopback port and preserve the original `Origin` header. Use `/healthz` for readiness checks and collect the container logs. Restrict access to the private dashboard using your organization's proxy policy. The free hosted demo serves historical plant analytics, sample shift reports, and stateless quality predictions; deploy the private configuration to store operational records.
 
 ### Back up and restore
 
@@ -59,10 +72,10 @@ Create backups with a new filename and store a copy off the application host:
     docker compose exec dashboard python app.py --database /data/production.sqlite3 --backup /data/production-backup-2026-12-14.sqlite3
     docker compose cp dashboard:/data/production-backup-2026-12-14.sqlite3 ./production-backup-2026-12-14.sqlite3
 
-Verify a restored copy separately before replacing operational data. To inspect a backup, copy it to a new location and run `python app.py --database PATH_TO_COPY`, then check **My records** and the expected audit history. If replacing an active database, stop all processes using it, preserve the old volume as a rollback copy, and restore into an empty volume without pre-existing SQLite WAL or SHM files.
+Verify a restored copy separately before replacing operational data. To inspect a backup, copy it to a new location and run `python app.py --database PATH_TO_COPY`, then check **Shift reports → My records** and the expected audit history. If replacing an active database, stop all processes using it, preserve the old volume as a rollback copy, and restore into an empty volume without pre-existing SQLite WAL or SHM files.
 
 ## Checks
 
     python -m unittest discover -v
 
-The tests cover authorization, cross-origin write rejection, duplicate and stale-write handling, audit history, legacy database migration, verified backup, and model input validation.
+The tests cover authorization, cross-origin write rejection, duplicate and stale-write handling, audit history, legacy database migration, verified backup, model input validation, and historical filters and exports.

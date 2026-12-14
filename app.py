@@ -16,6 +16,7 @@ from string import Template
 from urllib.parse import parse_qs, urlencode, urlsplit
 from wsgiref.simple_server import make_server
 
+from energy import EnergyReports
 from quality import MODEL_DETAILS, render_quality
 from storage import COLUMNS, SHIFTS, Conflict, backup, connect, initialize, load_shift, monday, read_week, save_shift
 
@@ -151,6 +152,7 @@ def make_app(database, *, public_demo=False, operator=None, password=None, origi
     template = Template((ROOT / "dashboard.html").read_text(encoding="utf-8"))
     stylesheet = (ROOT / "style.css").read_bytes()
     quality_template = Template((ROOT / "quality.html").read_text(encoding="utf-8"))
+    energy = EnergyReports(ROOT)
     edit_template = Template((ROOT / "edit.html").read_text(encoding="utf-8"))
     models = {
         "steel": json.loads((ROOT / "quality_model.json").read_text(encoding="utf-8")),
@@ -212,6 +214,18 @@ def make_app(database, *, public_demo=False, operator=None, password=None, origi
             except sqlite3.Error:
                 return response("503 Service Unavailable", "Database unavailable.")
             return response("200 OK", '{"status":"ok"}', "application/json")
+        if method == "GET" and (path in ("/analytics", "/energy.csv") or (path == "/" and not query)):
+            try:
+                filters = energy.filters(query)
+            except ValueError as exc:
+                if path == "/energy.csv":
+                    return response("422 Unprocessable Entity", str(exc))
+                return response("422 Unprocessable Entity", energy.render(energy.filters({}), error=str(exc)), "text/html")
+            if path == "/energy.csv":
+                return response("200 OK", energy.export(filters), "text/csv", [
+                    ("Content-Disposition", 'attachment; filename="steel-plant-energy.csv"'),
+                ])
+            return response("200 OK", energy.render(filters), "text/html")
         if path == "/style.css" and method == "GET":
             return response("200 OK", stylesheet, "text/css")
         if path == "/quality" and method in ("GET", "POST"):

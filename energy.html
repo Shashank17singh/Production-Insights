@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Energy Analytics · Production Insights</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="analytics">
+  <header>
+    <div class="shell masthead">
+      <a class="brand" href="/">Production Insights</a>
+      <nav aria-label="Sections">
+        <a href="/analytics" aria-current="page">Energy analytics</a>
+        <a href="/?dataset=demo">Shift reports</a>
+        <a href="/quality">Quality models</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro analytics-intro">
+      <div>
+        <p class="eyebrow">DAEWOO Steel Co. · Gwangyang, South Korea</p>
+        <h1>Plant energy analytics</h1>
+        <p class="muted">$full_count measured intervals · January–December 2018</p>
+      </div>
+      <a class="button" href="$csv_url">Export readings</a>
+    </div>
+    <form class="panel energy-filters" action="/analytics" method="get">
+      <label>Start date<input type="date" name="start" min="$first" max="$last" value="$start" required></label>
+      <label>End date<input type="date" name="end" min="$first" max="$last" value="$end" required></label>
+      <label>Load category<select name="load">$load_options</select></label>
+      <button class="button" type="submit">Apply filters</button>
+      <a href="/analytics">Reset</a>
+    </form>
+    $error
+    <dl class="metrics energy-metrics" aria-label="Metrics for the selected period">
+      <div><dt>Total energy</dt><dd>$total <small>kWh</small></dd></div>
+      <div><dt>Mean interval usage</dt><dd>$average <small>kWh</small></dd></div>
+      <div><dt>Peak interval demand</dt><dd>$peak <small>kW</small></dd><small>$peak_interval</small></div>
+      <div><dt>Meter readings</dt><dd>$intervals</dd><small>15-minute intervals</small></div>
+    </dl>
+    <div class="insights">
+      <section class="panel" aria-labelledby="energy-chart">
+        <h2 id="energy-chart">$bucket consumption</h2>
+        <p class="muted">Energy in kWh for the selected period and load</p>
+        <ol class="chart energy-chart">$chart</ol>
+      </section>
+      <section class="panel" aria-labelledby="energy-load">
+        <h2 id="energy-load">Energy by load category</h2>
+        <ul class="load-chart">$breakdown</ul>
+        <p class="muted">Peak demand is the highest 15-minute average, calculated as interval kWh × 4.</p>
+      </section>
+    </div>
+    <section class="panel records forecast" aria-labelledby="forecast-heading">
+      <h2 id="forecast-heading">15-minute forecast backtest</h2>
+      <p class="muted">Chronological holdout · $holdout · $holdout_rows readings</p>
+      <dl class="forecast-metrics">
+        <div><dt>Forecast MAE</dt><dd>$mae <small>kWh</small></dd></div>
+        <div><dt>Last-reading baseline MAE</dt><dd>$baseline <small>kWh</small></dd></div>
+        <div><dt>Forecast RMSE</dt><dd>$rmse <small>kWh</small></dd></div>
+      </dl>
+      <details>
+        <summary>Daily actual vs forecast</summary>
+        <div class="table-wrap forecast-table">
+          <table>
+            <thead><tr><th scope="col">Date</th><th scope="col">Actual kWh</th><th scope="col">Forecast kWh</th><th scope="col">Error kWh</th></tr></thead>
+            <tbody>$forecast_rows</tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+    <footer class="energy-source muted">
+      Steel Industry Energy Consumption, published by Sathishkumar, Shin, and Cho. Timestamps are plant-local.
+      <a href="$dataset">Kaggle data</a> · <a href="$original">Original dataset and license</a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -89,3 +89,31 @@ details summary { cursor: pointer; font-weight: 650; }
 .edit-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 14px; }
 .edit-form label { font-weight: 650; }
 .edit-form input { display: block; width: 100%; margin-top: 4px; }
+
+.analytics header { background: #172f29; border-color: #172f29; }
+.analytics .brand, .analytics nav a { color: #f4f7ed; }
+.analytics nav a[aria-current] { background: #d9e9da; color: #172f29; }
+.analytics-intro .muted { margin-top: 8px; }
+.energy-filters, .forecast-metrics {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 14px;
+}
+.energy-filters { margin-block: 20px 14px; }
+.energy-filters label { font-weight: 650; font-size: .86rem; }
+.energy-filters input, .energy-filters select { display: block; margin-top: 3px; }
+.energy-filters > a { align-self: center; color: var(--green); }
+.energy-metrics { margin-top: 14px; }
+.energy-metrics dd small, .forecast-metrics dd small { font-size: .9rem; color: var(--muted); }
+.energy-chart li { grid-template-columns: 62px 1fr 80px; }
+.load-chart { padding: 0; margin: 18px 0; list-style: none; }
+.load-chart li { margin-block: 12px; }
+.load-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.load-chart .light { background: #639179; }
+.load-chart .medium { background: #327459; }
+.load-chart .maximum { background: #826139; }
+.forecast-metrics { align-items: start; gap: 18px 34px; }
+.forecast-metrics dt { font-size: .88rem; color: var(--muted); }
+.forecast-metrics dd { margin: 0; font-size: 1.45rem; font-weight: 700; }
+.forecast-table { max-height: 320px; overflow: auto; }
+.forecast-table thead { position: sticky; top: 0; background: white; }
+.energy-source { margin-top: 18px; }
+.energy-source a { color: var(--green); }

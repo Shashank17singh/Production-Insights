@@ -10,8 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --system --gid dashboard dashboard \
     && install -d -o dashboard -g dashboard /data
 
-COPY app.py storage.py quality.py wsgi.py ./
-COPY dashboard.html edit.html quality.html style.css *_model.json ./
+COPY app.py storage.py energy.py quality.py wsgi.py ./
+COPY dashboard.html energy.html edit.html quality.html style.css *_model.json ./
+COPY data ./data
 USER dashboard
 
 EXPOSE 8000

@@ -65,7 +65,7 @@ class DashboardTests(unittest.TestCase):
     def test_public_demo_does_not_access_operations(self):
         self.assertEqual(self.write("/shifts", self.entry)[0], 303)
         self.app = make_app(self.db, public_demo=True)
-        self.assertIn("Sample manufacturing data", self.request("/")[1])
+        self.assertIn("Sample manufacturing data", self.request("/?dataset=demo")[1])
         self.assertEqual(self.request("/report.csv?dataset=live", authorize=True)[0], 404)
         self.assertEqual(self.write(self.edit, self.entry)[0], 404)
         self.assertEqual(self.request("/healthz")[0], 200)
@@ -78,6 +78,22 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Custom measurements", page)
         self.assertEqual(self.request("/quality?model=maintenance", {**fields, "feature_0": "nan"})[0], 422)
         self.assertEqual(self.request("/quality?model=unknown")[0], 404)
+
+    def test_real_data_filters_and_export(self):
+        status, page = self.request("/")
+        self.assertEqual(status, 200)
+        self.assertIn("35,040", page)
+        self.assertIn("5,856 readings", page)
+        status, data = self.request("/energy.csv?start=2018-11-01&end=2018-11-01")
+        self.assertEqual(status, 200)
+        rows = data.splitlines()
+        self.assertEqual(len(rows), 97)
+        self.assertTrue(rows[1].startswith("2018-11-01 00:00,"))
+        self.assertTrue(rows[-1].startswith("2018-11-01 23:45,"))
+        filtered = self.request("/energy.csv?start=2018-11-01&end=2018-11-01&load=Light")[1]
+        self.assertTrue(all(",Light," in row for row in filtered.splitlines()[1:]))
+        self.assertEqual(self.request("/energy.csv?start=2019-01-01")[0], 422)
+        self.assertEqual(self.request("/analytics?load=bogus")[0], 422)
 
     def test_online_backup_is_restorable(self):
         self.assertEqual(self.write("/shifts", self.entry)[0], 303)
