@@ -79,3 +79,13 @@ td.empty { text-align: center; color: var(--muted); }
 .comparison dt { color: var(--muted); font-size: .85rem; }
 .comparison dd { margin: 0; font-size: 1.15rem; font-weight: 700; }
 details summary { cursor: pointer; font-weight: 650; }
+.measurements {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid var(--line);
+}
+.measurements label { font-size: .86rem; }
+.measurements input { display: block; width: 100%; margin-top: 3px; }
+.notice.warning { background: #fbece3; color: #7b321a; }
+.edit-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 14px; }
+.edit-form label { font-weight: 650; }
+.edit-form input { display: block; width: 100%; margin-top: 4px; }

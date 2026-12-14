@@ -1,91 +1,25 @@
 """Local production reporting dashboard. Run with Python 3.10+."""
 
 import argparse
+import base64
+import binascii
+import hmac
 import csv
 import io
 import json
 import os
 import sqlite3
-from contextlib import closing
 from datetime import date, timedelta
 from html import escape
 from pathlib import Path
 from string import Template
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from wsgiref.simple_server import make_server
 
-from quality import render_quality
+from quality import MODEL_DETAILS, render_quality
+from storage import COLUMNS, SHIFTS, Conflict, backup, connect, initialize, load_shift, monday, read_week, save_shift
 
 ROOT = Path(__file__).resolve().parent
-SHIFTS = ("Day", "Night")
-COLUMNS = ("date", "shift", "target", "produced", "rejects")
-EXAMPLE = (
-    (0, "Day", 850, 834, 18), (0, "Night", 800, 802, 20),
-    (1, "Day", 850, 869, 13), (1, "Night", 800, 791, 21),
-    (2, "Day", 850, 889, 16), (2, "Night", 800, 813, 14),
-    (3, "Day", 850, 829, 19), (3, "Night", 800, 780, 24),
-    (4, "Day", 850, 863, 15),
-)
-INSERT = """INSERT INTO shifts (dataset, date, shift, target, produced, rejects)
-            VALUES (?, ?, ?, ?, ?, ?)"""
-
-
-def monday(day):
-    return day - timedelta(days=day.weekday())
-
-
-def initialize(database, today):
-    demo_week = monday(today) - timedelta(days=7)
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS shifts (
-                dataset TEXT NOT NULL CHECK (dataset IN ('demo', 'live')),
-                date TEXT NOT NULL,
-                shift TEXT NOT NULL CHECK (shift IN ('Day', 'Night')),
-                target INTEGER NOT NULL CHECK (target > 0),
-                produced INTEGER NOT NULL CHECK (produced >= 0),
-                rejects INTEGER NOT NULL CHECK (rejects BETWEEN 0 AND produced),
-                PRIMARY KEY (dataset, date, shift)
-            )
-        """)
-        connection.executemany(
-            INSERT + " ON CONFLICT (dataset, date, shift) DO NOTHING",
-            [("demo", (demo_week + timedelta(days=offset)).isoformat(),
-              shift, target, produced, rejects)
-             for offset, shift, target, produced, rejects in EXAMPLE],
-        )
-    return demo_week
-
-
-def read_week(database, dataset, week):
-    with closing(sqlite3.connect(database)) as connection:
-        return connection.execute("""
-            SELECT date, shift, target, produced, rejects
-            FROM shifts
-            WHERE dataset = ? AND date >= ? AND date < ?
-            ORDER BY date, shift
-        """, (dataset, week.isoformat(), (week + timedelta(days=7)).isoformat())).fetchall()
-
-
-def save_shift(database, fields, today):
-    try:
-        raw_day, shift, raw_target, raw_output, raw_rejects = (
-            fields.get(key, "") for key in COLUMNS
-        )
-        day = date.fromisoformat(raw_day)
-        target, produced, rejects = map(int, (raw_target, raw_output, raw_rejects))
-    except ValueError as error:
-        raise ValueError("Enter a date and whole numbers for target, produced and rejects.") from error
-    if day > today or shift not in SHIFTS:
-        raise ValueError("Choose a recognized shift and a date up to today.")
-    if not (1 <= target <= 1_000_000 and 0 <= rejects <= produced <= 1_000_000):
-        raise ValueError("Target must be positive. Rejects must be between zero and produced. Counts are capped at 1,000,000.")
-    try:
-        with closing(sqlite3.connect(database)) as connection, connection:
-            connection.execute(INSERT, ("live", day.isoformat(), shift, target, produced, rejects))
-    except sqlite3.IntegrityError as error:
-        raise ValueError("That date and shift already exist. The original entry was kept.") from error
-    return day
 
 
 def format_day(day):
@@ -121,13 +55,15 @@ def render_page(rows, dataset, week, today, demo_week, template, fields, notice,
         f'<i style="width:{count / scale:.2%}"></i></div><strong>{count:,}</strong></li>'
         for day, count in daily.items()
     )
+    demo = dataset == "demo"
     table = "".join(
         f"<tr><td>{format_day(date.fromisoformat(day))}</td><td>{shift}</td>"
-        f"<td>{plan:,}</td><td>{total:,}</td><td>{bad:,}</td><td>{total - bad:,}</td></tr>"
+        f"<td>{plan:,}</td><td>{total:,}</td><td>{bad:,}</td><td>{total - bad:,}</td>"
+        + ("" if demo else f'<td><a href="{edit_url(day, shift)}">Edit</a></td>')
+        + "</tr>"
         for day, shift, plan, total, bad in rows
     )
     status_text = f'<p class="notice {"error" if error else "success"}" role="status">{escape(notice)}</p>' if notice else ""
-    demo = dataset == "demo"
     return template.substitute(
         demo_url=escape(week_url("demo", demo_week), quote=True),
         live_url=escape(week_url("live", monday(today)), quote=True),
@@ -149,6 +85,7 @@ def render_page(rows, dataset, week, today, demo_week, template, fields, notice,
         chart=chart,
         missing_count=len(missing),
         missing_entries="".join(f"<li>{item}</li>" for item in missing) or "<li>All past scheduled shifts are recorded.</li>",
+        actions_header="" if demo else "<th scope='col'>Actions</th>",
         table=table or '<tr><td colspan="6" class="empty">No shift entries for this week.</td></tr>',
         live_nav_hidden='hidden' if public_demo else '',
         entry_hidden="hidden" if demo else "",
@@ -163,87 +100,201 @@ def render_page(rows, dataset, week, today, demo_week, template, fields, notice,
     )
 
 
-def make_app(database, *, public_demo=False):
+def edit_url(day, shift):
+    return escape("/shifts/edit?" + urlencode({"date": day, "shift": shift}), quote=True)
+
+
+def render_edit(template, day, shift, record, audit, error):
+    target, produced, rejects, revision = record
+    history = "".join(
+        f"<tr><td>{version}</td><td>{escape(actor)}</td><td>{escape(timestamp)}</td>"
+        + "".join(f"<td>{count:,}</td>" for count in json.loads(current)) + "</tr>"
+        for version, actor, timestamp, _, current in audit
+    )
+    return template.substitute(
+        date=day, shift=shift, target=target, produced=produced, rejects=rejects, revision=revision,
+        action=edit_url(day, shift), back=escape(week_url("live", monday(date.fromisoformat(day))), quote=True),
+        notice=f'<p class="notice error" role="alert">{escape(error)}</p>' if error else "",
+        history=history or '<tr><td colspan="6">This record predates audit logging.</td></tr>',
+    )
+
+
+def read_form(environ, limit):
+    size = int(environ.get("CONTENT_LENGTH") or 0)
+    if not 0 < size <= limit:
+        raise ValueError("Invalid form size.")
+    query = environ["wsgi.input"].read(size).decode("utf-8", errors="replace")
+    return {key: values[0] for key, values in parse_qs(query, max_num_fields=80).items()}
+
+
+def authenticated(environ, credentials):
+    try:
+        scheme, value = environ.get("HTTP_AUTHORIZATION", "").split(" ", 1)
+        if scheme.lower() != "basic":
+            return False
+        return hmac.compare_digest(base64.b64decode(value, validate=True), credentials)
+    except (ValueError, binascii.Error):
+        return False
+
+
+def make_app(database, *, public_demo=False, operator=None, password=None, origin=None):
+    if any((operator, password, origin)):
+        parsed = urlsplit(origin or "")
+        if (not operator or ":" in operator or not password or len(password) < 16
+                or parsed.scheme != "https" or not parsed.netloc or parsed.path
+                or parsed.query or parsed.fragment or parsed.username):
+            raise ValueError("Configure an operator, a password of 16+ characters, and an HTTPS origin.")
+        credentials = f"{operator}:{password}".encode("utf-8")
+    else:
+        credentials = None
     demo_week = initialize(database, date.today())
     template = Template((ROOT / "dashboard.html").read_text(encoding="utf-8"))
     stylesheet = (ROOT / "style.css").read_bytes()
     quality_template = Template((ROOT / "quality.html").read_text(encoding="utf-8"))
-    quality_artifact = json.loads((ROOT / "quality_model.json").read_text(encoding="utf-8"))
+    edit_template = Template((ROOT / "edit.html").read_text(encoding="utf-8"))
+    models = {
+        "steel": json.loads((ROOT / "quality_model.json").read_text(encoding="utf-8")),
+        "maintenance": json.loads((ROOT / "maintenance_model.json").read_text(encoding="utf-8")),
+    }
 
     def app(environ, start_response):
+        def response(status, body="", kind="text/plain", headers=()):
+            data = body.encode("utf-8") if isinstance(body, str) else body
+            start_response(status, [
+                ("Content-Type", f"{kind}; charset=utf-8"),
+                ("Content-Length", str(len(data))),
+                ("Cache-Control", "no-store"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("X-Frame-Options", "DENY"),
+                ("Referrer-Policy", "same-origin"),
+                ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                 "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"),
+                *headers,
+            ])
+            return [data]
+
         today = date.today()
         path = environ["PATH_INFO"]
         method = environ["REQUEST_METHOD"]
-        query = parse_qs(environ["QUERY_STRING"])
-        dataset = "live" if query.get("dataset") == ["live"] else "demo"
-        default_week = monday(today) if dataset == "live" else demo_week
         try:
-            week = monday(date.fromisoformat(query.get("week", [""])[0]))
-            # Leave space for adjacent weeks and date arithmetic.
+            query = {key: values[0] for key, values in parse_qs(
+                environ["QUERY_STRING"], max_num_fields=20
+            ).items()}
+        except ValueError:
+            return response("400 Bad Request", "Invalid query.")
+        private = path in ("/shifts", "/shifts/edit") or query.get("dataset") == "live"
+        dataset = "live" if private else "demo"
+        if public_demo and private:
+            return response("404 Not Found", "The public dashboard serves sample data only.")
+        if private and credentials and not authenticated(environ, credentials):
+            return response("401 Unauthorized", "Operator sign-in required.", headers=[
+                ("WWW-Authenticate", 'Basic realm="Production Reporting", charset="UTF-8"'),
+            ])
+        if private and method == "POST":
+            expected_origin = origin or f"http://{environ.get('HTTP_HOST', '')}"
+            supplied_origin = environ.get("HTTP_ORIGIN")
+            if supplied_origin != expected_origin and (origin or supplied_origin):
+                return response("403 Forbidden", "Submit this form from the dashboard origin.")
+            if not origin and environ.get("HTTP_SEC_FETCH_SITE") == "cross-site":
+                return response("403 Forbidden", "Submit this form from the dashboard origin.")
+        default_week = monday(today) if private else demo_week
+        try:
+            week = monday(date.fromisoformat(query.get("week", "")))
             if not 1901 <= week.year <= 9998:
                 week = default_week
         except (ValueError, OverflowError):
             week = default_week
-        if public_demo and (method == "POST" or dataset == "live"):
-            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
-            return [b"The public dashboard serves sample data only."]
-        fields, notice, error = {}, "", False
-        if method == "POST" and path == "/shifts":
-            length = int(environ.get("CONTENT_LENGTH") or 0)
-            if not 0 < length <= 4096:
-                start_response("400 Bad Request", [("Content-Type", "text/plain; charset=utf-8")])
-                return [b"Invalid form size."]
-            values = parse_qs(environ["wsgi.input"].read(length).decode("utf-8", errors="replace"))
-            fields = {key: entries[0] for key, entries in values.items()}
-            dataset = "live"
+
+        if path == "/healthz" and method == "GET":
             try:
-                day = save_shift(database, fields, today)
-            except ValueError as exc:
-                notice, error = str(exc), True
-            else:
-                start_response("303 See Other", [("Location", week_url("live", monday(day), saved=1))])
-                return [b""]
-        elif method == "GET" and path == "/quality":
-            sample = query.get("sample", ["0"])[0]
-            html = render_quality(quality_template, quality_artifact, sample)
-            start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
-            return [html.encode("utf-8")]
-        elif method == "GET" and path == "/style.css":
-            start_response("200 OK", [("Content-Type", "text/css; charset=utf-8")])
-            return [stylesheet]
-        elif method == "GET" and path == "/report.csv":
+                with connect(database) as connection:
+                    connection.execute("SELECT revision FROM shifts LIMIT 1").fetchone()
+            except sqlite3.Error:
+                return response("503 Service Unavailable", "Database unavailable.")
+            return response("200 OK", '{"status":"ok"}', "application/json")
+        if path == "/style.css" and method == "GET":
+            return response("200 OK", stylesheet, "text/css")
+        if path == "/quality" and method in ("GET", "POST"):
+            model = query.get("model", "steel")
+            if model not in MODEL_DETAILS:
+                return response("404 Not Found", "Unknown model.")
+            try:
+                fields = read_form(environ, 8192) if method == "POST" else None
+            except ValueError:
+                return response("400 Bad Request", "Invalid measurement form.")
+            html, error = render_quality(quality_template, models[model], model, query.get("sample", "0"), fields)
+            return response("422 Unprocessable Entity" if error else "200 OK", html, "text/html")
+        if path == "/report.csv" and method == "GET":
             report = io.StringIO()
             writer = csv.writer(report)
             writer.writerow((*COLUMNS, "accepted"))
             for row in read_week(database, dataset, week):
                 writer.writerow((*row, row[3] - row[4]))
-            start_response("200 OK", [
-                ("Content-Type", "text/csv; charset=utf-8"),
+            return response("200 OK", report.getvalue(), "text/csv", [
                 ("Content-Disposition", f'attachment; filename="production-{dataset}-{week.isoformat()}.csv"'),
             ])
-            return [report.getvalue().encode("utf-8")]
-        elif method != "GET" or path != "/":
-            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
-            return [b"Page not found."]
-        elif query.get("saved") == ["1"] and dataset == "live":
+        if path == "/shifts/edit" and method in ("GET", "POST"):
+            try:
+                day = date.fromisoformat(query.get("date", "")).isoformat()
+            except ValueError:
+                return response("404 Not Found", "Shift record not found.")
+            shift = query.get("shift", "")
+            record, audit = load_shift(database, day, shift)
+            if record is None:
+                return response("404 Not Found", "Shift record not found.")
+            status, error = "200 OK", ""
+            if method == "POST":
+                try:
+                    fields = read_form(environ, 4096)
+                    revision = int(fields.get("revision", "0"))
+                    save_shift(database, {**fields, "date": day, "shift": shift},
+                               today, operator or "Local operator", revision)
+                except Conflict as exc:
+                    status, error = "409 Conflict", str(exc)
+                    record, audit = load_shift(database, day, shift)
+                except ValueError as exc:
+                    status, error = "422 Unprocessable Entity", str(exc)
+                else:
+                    return response("303 See Other", headers=[
+                        ("Location", week_url("live", monday(date.fromisoformat(day)), updated=1)),
+                    ])
+            return response(status, render_edit(edit_template, day, shift, record, audit, error), "text/html")
+        fields, notice = {}, ""
+        status = "200 OK"
+        if path == "/shifts" and method == "POST":
+            try:
+                fields = read_form(environ, 4096)
+                day = save_shift(database, fields, today, operator or "Local operator")
+            except Conflict as exc:
+                status, notice = "409 Conflict", str(exc)
+            except ValueError as exc:
+                status, notice = "422 Unprocessable Entity", str(exc)
+            else:
+                return response("303 See Other", headers=[("Location", week_url("live", monday(day), saved=1))])
+        elif path != "/" or method != "GET":
+            return response("404 Not Found", "Page not found.")
+        elif private and query.get("saved") == "1":
             notice = "Shift record saved."
+        elif private and query.get("updated") == "1":
+            notice = "Shift correction saved."
         rows = read_week(database, dataset, week)
-        html = render_page(rows, dataset, week, today, demo_week, template, fields, notice, error, public_demo)
-        start_response("422 Unprocessable Entity" if error else "200 OK", [
-            ("Content-Type", "text/html; charset=utf-8"),
-            ("Cache-Control", "no-store"),
-        ])
-        return [html.encode("utf-8")]
+        html = render_page(rows, dataset, week, today, demo_week, template, fields, notice,
+                           status != "200 OK", public_demo)
+        return response(status, html, "text/html")
 
     return app
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int)
     parser.add_argument("--public-demo", action="store_true", help="Serve sample data without record entry.")
     parser.add_argument("--database", type=Path, default=ROOT / "production.sqlite3")
+    parser.add_argument("--backup", type=Path, metavar="DESTINATION", help="Create a verified backup and exit.")
     args = parser.parse_args()
+    if args.backup:
+        backup(args.database, args.backup)
+        return
     host = "0.0.0.0" if args.public_demo else "127.0.0.1"
     port = args.port if args.port is not None else int(os.environ.get("PORT", 8000))
     with make_server(host, port, make_app(args.database, public_demo=args.public_demo)) as server:
@@ -252,3 +303,7 @@ if __name__ == "__main__":
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+if __name__ == "__main__":
+    main()

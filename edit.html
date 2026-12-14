@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit shift · Production Reporting</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div class="shell masthead"><a class="brand" href="/">Production Reporting</a><a href="$back">Back to week</a></div></header>
+  <main class="shell">
+    <h1>Edit shift</h1>
+    <p class="quality-summary">$date · $shift · revision $revision</p>
+    <section class="panel">
+      <h2>Correct production totals</h2>
+      $notice
+      <form class="edit-form" action="$action" method="post">
+        <input type="hidden" name="revision" value="$revision">
+        <label>Target<input name="target" type="number" min="1" max="1000000" value="$target" required></label>
+        <label>Produced<input name="produced" type="number" min="0" max="1000000" value="$produced" required></label>
+        <label>Rejects<input name="rejects" type="number" min="0" max="1000000" value="$rejects" required></label>
+        <button class="button" type="submit">Save correction</button>
+      </form>
+    </section>
+    <section class="panel records">
+      <h2>Change history</h2>
+      <div class="table-wrap">
+        <table><thead><tr><th>Revision</th><th>Operator</th><th>Time (UTC)</th><th>Target</th><th>Produced</th><th>Rejects</th></tr></thead><tbody>$history</tbody></table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

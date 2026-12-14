@@ -1,0 +1,14 @@
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OPERATOR_USER: "${OPERATOR_USER:?Set OPERATOR_USER}"
+      OPERATOR_PASSWORD: "${OPERATOR_PASSWORD:?Set OPERATOR_PASSWORD}"
+      APP_ORIGIN: "${APP_ORIGIN:?Set APP_ORIGIN}"
+    volumes:
+      - production-data:/data
+volumes:
+  production-data:
