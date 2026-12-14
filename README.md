@@ -1,8 +1,27 @@
 # Production Insights
 
-An industrial analytics dashboard with measured steel plant energy data, a time-series forecast backtest, quality models, and protected shift reporting.
+Production Insights is a Python dashboard for exploring measured industrial energy use, evaluating short-term forecasts, testing quality classifiers, and logging production shifts.
 
-[Open the public demo](https://production-reporting-dashboard.onrender.com/)
+[Live dashboard](https://production-insights.onrender.com/) · [Energy analytics](https://production-insights.onrender.com/analytics) · [Quality models](https://production-insights.onrender.com/quality) · [Shift reports](https://production-insights.onrender.com/?dataset=demo)
+
+| Module | What you can explore |
+| --- | --- |
+| Plant energy | 35,040 quarter-hour readings from DAEWOO Steel, with date and load filters, peak demand, and CSV export |
+| Forecast backtest | Compare predicted and measured energy use across 5,856 held-out readings |
+| Quality models | Inspect held-out results and classify steel defects or machine failures from example or custom measurements |
+| Shift reporting | Review output, rejects, and target attainment. Private mode adds data entry and an audit trail |
+
+## Run locally
+
+The dashboard runs with Python 3.10 or later and needs no extra packages for local use.
+
+```bash
+git clone https://github.com/Shashank17singh/Production-Insights.git
+cd Production-Insights
+python app.py
+```
+
+Open [localhost:8000](http://127.0.0.1:8000). For local shift entry, choose **Shift reports** and then **My records**. Records are stored in `production.sqlite3`.
 
 ## Historical plant analytics
 
@@ -24,11 +43,6 @@ To rebuild the data artifact after downloading `Steel_industry_data.csv` from Ka
 - Download an Excel-compatible CSV for the selected week.
 - Keep public sample records and protected operating records separate. The sample shift figures are fictional.
 
-Run on your computer with Python 3.10 or later:
-
-    python app.py
-
-Open http://127.0.0.1:8000, choose **Shift reports**, then **My records**. In local mode the app listens only on loopback and stores records in `production.sqlite3`. Press Ctrl+C to stop it.
 
 ## Kaggle models
 
@@ -50,6 +64,20 @@ Both original datasets are under [CC BY 4.0](https://creativecommons.org/license
     python train_quality_model.py --maintenance path/to/predictive_maintenance.csv
 
 Training uses a stratified 80/20 split and selects tree settings by five-fold macro F1 cross-validation on the training subset. IDs and target-derived columns are excluded. Model JSON includes CSV checksums, test metrics, and training ranges. Inference uses Python's standard library.
+
+## Deploy the public demo on Render
+
+Use a Python web service connected to the `main` branch. The public demo runs on the Free plan in Singapore and uses a temporary SQLite file for sample shift data.
+
+| Setting | Value |
+| --- | --- |
+| Build command | `pip install -r requirements.txt && python -m unittest discover -q` |
+| Start command | `gunicorn --bind 0.0.0.0:$PORT --workers 2 --threads 2 --preload --access-logfile - wsgi:application` |
+| Environment variable | `PUBLIC_DEMO=1` |
+| Environment variable | `DATABASE_PATH=/tmp/production-insights.sqlite3` |
+| Health check path | `/healthz` |
+
+[Open the Render demo](https://production-insights.onrender.com/). Render's [free services](https://render.com/docs/free) can spin down after inactivity. Use the private deployment below for persistent operational records.
 
 ## Private deployment
 
