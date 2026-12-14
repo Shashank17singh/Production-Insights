@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Production Reporting Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="shell masthead">
+      <a class="brand" href="/">Production Reporting</a>
+      <nav aria-label="Dataset">
+        <a href="$demo_url" $demo_current>Sample data</a>
+        <a href="$live_url" $live_current $live_nav_hidden>My records</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div><p class="eyebrow">$description</p><h1>Weekly production</h1></div>
+      <a class="button" href="$csv_url">Download CSV</a>
+    </div>
+    <section class="toolbar" aria-label="Report period">
+      <form method="get">
+        <input type="hidden" name="dataset" value="$dataset">
+        <label for="week">Week starting</label>
+        <input id="week" name="week" type="date" value="$week" required>
+        <button type="submit">View week</button>
+      </form>
+      <div class="week-nav" aria-label="Adjacent weeks">
+        <a href="$previous_url">← Previous</a>
+        <a href="$next_url">Next →</a>
+      </div>
+    </section>
+    <dl class="metrics" aria-label="Weekly totals">
+      <div><dt>Produced</dt><dd>$produced</dd><small>Units before rejects</small></div>
+      <div><dt>Accepted</dt><dd>$accepted</dd><small>Produced minus rejects</small></div>
+      <div><dt>Reject rate</dt><dd>$reject_rate</dd><small>$rejects rejected units</small></div>
+      <div><dt>Target attainment</dt><dd>$attainment</dd><small>Target of $target units</small></div>
+    </dl>
+    <div class="insights">
+      <section class="panel" aria-labelledby="chart-heading">
+        <h2 id="chart-heading">Daily output</h2>
+        <p class="muted">Units produced by recorded shifts</p>
+        <ol class="chart">$chart</ol>
+      </section>
+      <section class="panel" aria-labelledby="missing-heading">
+        <h2 id="missing-heading">Missing shift entries</h2>
+        <p class="muted">Day and night shifts expected Monday to Friday. Today and future dates are excluded.</p>
+        <p class="missing-count">$missing_count</p>
+        <ul class="missing">$missing_entries</ul>
+      </section>
+    </div>
+    <section class="panel entry" $entry_hidden aria-labelledby="entry-heading">
+      <h2 id="entry-heading">Log a shift</h2>
+      $status
+      <form method="post" action="/shifts?dataset=live&amp;week=$week">
+        <label>Production date<input name="date" type="date" value="$form_date" max="$today" required></label>
+        <label>Shift<select name="shift"><option $day_selected>Day</option><option $night_selected>Night</option></select></label>
+        <label>Target<input name="target" type="number" min="1" max="1000000" step="1" value="$form_target" required></label>
+        <label>Produced<input name="produced" type="number" min="0" max="1000000" step="1" value="$form_produced" required></label>
+        <label>Rejects<input name="rejects" type="number" min="0" max="1000000" step="1" value="$form_rejects" required></label>
+        <button class="button" type="submit">Save shift</button>
+      </form>
+    </section>
+    <section class="panel records" aria-labelledby="records-heading">
+      <div class="table-heading">
+        <h2 id="records-heading">Shift records</h2>
+        <p class="muted"><time datetime="$week">$week</time> to <time datetime="$week_end">$week_end</time></p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Date</th><th scope="col">Shift</th><th scope="col">Target</th><th scope="col">Produced</th><th scope="col">Rejects</th><th scope="col">Accepted</th></tr></thead>
+          <tbody>$table</tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
