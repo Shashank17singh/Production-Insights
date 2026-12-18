@@ -3,8 +3,8 @@
 import argparse
 import base64
 import binascii
-import hmac
 import csv
+import hmac
 import io
 import json
 import os
@@ -18,7 +18,18 @@ from wsgiref.simple_server import make_server
 
 from energy import EnergyReports
 from quality import MODEL_DETAILS, render_quality
-from storage import COLUMNS, SHIFTS, Conflict, backup, connect, initialize, load_shift, monday, read_week, save_shift
+from storage import (
+    COLUMNS,
+    SHIFTS,
+    Conflict,
+    backup,
+    connect,
+    initialize,
+    load_shift,
+    monday,
+    read_week,
+    save_shift,
+)
 
 ROOT = Path(__file__).resolve().parent
 
@@ -145,7 +156,7 @@ def make_app(database, *, public_demo=False, operator=None, password=None, origi
                 or parsed.scheme != "https" or not parsed.netloc or parsed.path
                 or parsed.query or parsed.fragment or parsed.username):
             raise ValueError("Configure an operator, a password of 16+ characters, and an HTTPS origin.")
-        credentials = f"{operator}:{password}".encode("utf-8")
+        credentials = f"{operator}:{password}".encode()
     else:
         credentials = None
     demo_week = initialize(database, date.today())
@@ -169,8 +180,10 @@ def make_app(database, *, public_demo=False, operator=None, password=None, origi
                 ("X-Content-Type-Options", "nosniff"),
                 ("X-Frame-Options", "DENY"),
                 ("Referrer-Policy", "same-origin"),
-                ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                 "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"),
+                ("Content-Security-Policy", (
+                    "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                    "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+                )),
                 *headers,
             ])
             return [data]
@@ -310,7 +323,7 @@ def main():
         backup(args.database, args.backup)
         return
     host = "0.0.0.0" if args.public_demo else "127.0.0.1"
-    port = args.port if args.port is not None else int(os.environ.get("PORT", 8000))
+    port = args.port if args.port is not None else int(os.environ.get("PORT", "8000"))
     with make_server(host, port, make_app(args.database, public_demo=args.public_demo)) as server:
         print(f"Serving the dashboard on port {port}.", flush=True)
         try:

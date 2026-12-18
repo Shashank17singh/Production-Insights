@@ -1,14 +1,14 @@
 import base64
 import io
-import sqlite3
+import secrets
 import tempfile
 import unittest
-from pathlib import Path
 from datetime import date
+from pathlib import Path
 from urllib.parse import urlencode
 
 from app import make_app
-from storage import backup, load_shift
+from storage import backup, connect, load_shift
 
 
 class DashboardTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class DashboardTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.db = Path(self.folder.name) / "records.sqlite3"
         self.origin = "https://operations.example.com"
-        self.password = "test-password-for-ci"
+        self.password = secrets.token_urlsafe(24)
         self.app = make_app(self.db, operator="operator", password=self.password, origin=self.origin)
         self.day = date.today().isoformat()
         self.entry = {"date": self.day, "shift": "Day", "target": "850", "produced": "820", "rejects": "16"}
@@ -107,7 +107,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_legacy_database_keeps_records(self):
         legacy = Path(self.folder.name) / "legacy.sqlite3"
-        with sqlite3.connect(legacy) as conn:
+        with connect(legacy) as conn:
             conn.execute("CREATE TABLE shifts(dataset, date, shift, target, produced, rejects, "
                          "PRIMARY KEY(dataset, date, shift))")
             conn.execute("INSERT INTO shifts VALUES('live', ?, 'Day', 850, 820, 16)", (self.day,))

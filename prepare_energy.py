@@ -58,14 +58,16 @@ def prepare(path, output):
     }).groupby("date", as_index=False).sum()
     forecasts = iter(estimate)
     output.mkdir(parents=True, exist_ok=True)
-    with (output / "energy.csv.gz").open("wb") as disk:
-        with gzip.GzipFile(filename="", fileobj=disk, mode="wb", mtime=0) as packed:
-            with io.TextIOWrapper(packed, encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle, lineterminator="\n")
-                writer.writerow(("interval_start", "energy_kwh", "load", "backtest_kwh"))
-                for ts, kwh, category, test in zip(start, energy, load, holdout, strict=True):
-                    writer.writerow((ts.isoformat(sep=" ", timespec="minutes"), f"{kwh:.2f}", category,
-                                     f"{next(forecasts):.4f}" if test else ""))
+    with (
+        (output / "energy.csv.gz").open("wb") as disk,
+        gzip.GzipFile(filename="", fileobj=disk, mode="wb", mtime=0) as packed,
+        io.TextIOWrapper(packed, encoding="utf-8", newline="") as handle,
+    ):
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(("interval_start", "energy_kwh", "load", "backtest_kwh"))
+        for ts, kwh, category, test in zip(start, energy, load, holdout, strict=True):
+            writer.writerow((ts.isoformat(sep=" ", timespec="minutes"), f"{kwh:.2f}", category,
+                             f"{next(forecasts):.4f}" if test else ""))
     metadata = {
         "source": SOURCE,
         "original": ORIGINAL,
